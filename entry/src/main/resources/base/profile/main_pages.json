@@ -1,0 +1,25 @@
+{
+  "src": [
+    "pages/SplashPage",
+    "pages/Index",
+    "pages/Fence",
+    "pages/MapPage",
+    "pages/UserAgreement",
+    "pages/SettingsPage",
+    "pages/AboutPage",
+    "pages/HelpPage",
+    "pages/CitySettingsPage",
+    "pages/SettingsPage2",
+    "pages/HealthPage",
+    "pages/HealthHistoryPage",
+    "pages/HealthDetailPage",
+    "pages/UserPage",
+    "pages/DeviceManagerPage",
+    "pages/LoginPage",
+    "pages/ForgetPassword",
+    "pages/MomentsPublish",
+    "pages/SmartHomePage",
+    "pages/AutomationPage",
+    "pages/TrackPage"
+  ]
+}

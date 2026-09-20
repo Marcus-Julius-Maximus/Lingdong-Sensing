@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>智能助理</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Google Sans", "PingFang SC", "Helvetica Neue", sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            overflow: hidden;
+            background-color: #F7F9F8;
+            color: #202124;
+        }
+
+        body::before {
+            content: "";
+            position: absolute;
+            top: -10%; left: -10%;
+            width: 300px; height: 300px;
+            background: #A8E063;
+            filter: blur(100px);
+            opacity: 0.25;
+            z-index: -1;
+            pointer-events: none;
+        }
+        body::after {
+            content: "";
+            position: absolute;
+            bottom: 5%; right: -10%;
+            width: 250px; height: 250px;
+            background: #56CCF2;
+            filter: blur(100px);
+            opacity: 0.25;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .container {
+            position: absolute;
+            top: calc(15px + env(safe-area-inset-top));
+            bottom: 0;
+            left: calc(15px + env(safe-area-inset-left));
+            right: calc(15px + env(safe-area-inset-right));
+            max-width: 600px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .title {
+            flex-shrink: 0;
+            font-size: 22px;
+            font-weight: 600;
+            padding: 5px 5px 15px 5px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: linear-gradient(135deg, #2E5C31 0%, #467C3A 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 0.5px;
+        }
+
+        .title-icon {
+            width: 42px;
+            height: 42px;
+            object-fit: contain;
+            border-radius: 4px;
+        }
+
+        .chat-box {
+            flex: 1;
+            overflow-y: auto;
+            padding: 5px;
+            padding-bottom: calc(85px + env(safe-area-inset-bottom));
+            background: transparent;
+            -webkit-overflow-scrolling: touch;
+            scroll-behavior: auto;
+        }
+
+        .chat-box::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* 👇 新增：消息气泡的 Q弹物理动效 */
+        @keyframes messagePop {
+            0% {
+                opacity: 0;
+                transform: translateY(18px) scale(0.96);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        .msg {
+            margin: 12px 0;
+            max-width: 82%;
+            padding: 14px 18px;
+            font-size: 15px;
+            line-height: 1.6;
+            word-break: break-all;
+            /* 绑定动画属性 */
+            animation: messagePop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+            transform-origin: bottom center;
+            will-change: transform, opacity;
+        }
+
+        .user-msg {
+            background: linear-gradient(135deg, #60B664 0%, #439B47 100%);
+            color: #FFFFFF;
+            margin-left: auto;
+            border-radius: 22px 6px 22px 22px;
+            box-shadow: 0 6px 16px rgba(67, 155, 71, 0.25);
+            font-weight: 400;
+        }
+
+        .ai-msg {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            color: #2C3E50;
+            margin-right: auto;
+            white-space: pre-wrap;
+            border-radius: 6px 22px 22px 22px;
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.04);
+        }
+
+        /* 底部输入框 */
+        .input-area {
+            position: absolute;
+            bottom: calc(15px + env(safe-area-inset-bottom));
+            left: 0;
+            right: 0;
+            display: flex;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border-radius: 100px;
+            padding: 6px 6px 6px 22px;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08), 0 2px 10px rgba(0, 0, 0, 0.04);
+            transition: box-shadow 0.3s ease;
+        }
+
+        .input-area:focus-within {
+            box-shadow: 0 12px 30px rgba(67, 155, 71, 0.15), 0 4px 12px rgba(67, 155, 71, 0.08);
+        }
+
+        #input {
+            flex: 1;
+            height: 46px;
+            border: none;
+            background: transparent;
+            font-size: 16px;
+            color: #202124;
+            outline: none !important;
+            box-shadow: none !important;
+        }
+
+        #input::placeholder {
+            color: #A0AAB2;
+            font-weight: 400;
+        }
+
+        #send {
+            height: 42px;
+            padding: 0 22px;
+            background: linear-gradient(135deg, #60B664 0%, #439B47 100%);
+            color: #FFFFFF;
+            border: none;
+            border-radius: 100px;
+            cursor: pointer;
+            font-size: 15px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 4px 12px rgba(67, 155, 71, 0.3);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            outline: none !important;
+        }
+
+        #send:hover:not(:disabled) {
+            transform: translateY(-1px) scale(1.02);
+            box-shadow: 0 6px 16px rgba(67, 155, 71, 0.4);
+        }
+
+        #send:disabled {
+            background: #E0E5E1;
+            color: #A1AAA3;
+            box-shadow: none;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .send-icon {
+            width: 16px;
+            height: 16px;
+            fill: currentColor;
+            margin-top: 1px;
+        }
+        /* ---------------- 骨架屏加载动画 (白模) ---------------- */
+        #loading-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #F7F9F8; /* 完美的底色遮罩，挡住极光渲染过程 */
+            z-index: 9999;
+            padding: calc(15px + env(safe-area-inset-top)) calc(15px + env(safe-area-inset-left));
+            transition: opacity 0.4s ease, visibility 0.4s ease;
+        }
+
+        /* 模拟左侧标题和下方一条 AI 气泡的占位方块 */
+        .skeleton-title {
+            width: 140px; height: 28px;
+            background: #EAEFEA; border-radius: 8px; margin-bottom: 40px;
+        }
+        .skeleton-bubble {
+            width: 75%; height: 80px;
+            background: #EAEFEA; border-radius: 6px 22px 22px 22px;
+        }
+
+        /* 触发隐藏的类名 */
+        .loading-hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+<div id="loading-overlay">
+    <div class="skeleton-title"></div>
+    <div class="skeleton-bubble"></div>
+</div>
+<div class="container">
+    <div class="title">
+        智能助理
+        <img src="catlay.png" class="title-icon" alt="Assistant Icon">
+    </div>
+
+    <div class="chat-box" id="chatBox"></div>
+
+    <div class="input-area">
+        <input type="text" id="input" placeholder="输入你想问的问题...">
+        <button id="send">
+            发送
+            <svg class="send-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+            </svg>
+        </button>
+    </div>
+</div>
+
+<script>
+    const API_CONFIG = {
+        url: "",
+        apiKey: "", // 这里填你的 API Key
+        model: ""
+    };
+
+    let petRealData = null;
+    const baseSystemPrompt = "你是全能助手，可以正常回答日常闲聊、美食、天气、科普各类问题；只有用户提问宠物相关内容时，才参考下方宠物设备数据作答；没有宠物数据完全按通用知识回答，不要受限设备字段，如果回答数据字段不要添加*号";
+    let messageList = [];
+
+    let isTyping = false;
+    let userScrolled = false;
+
+    const chatBox = document.getElementById('chatBox');
+    const input = document.getElementById('input');
+    const sendBtn = document.getElementById('send');
+
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', () => {
+            if(!userScrolled) {
+                chatBox.scrollTop = chatBox.scrollHeight;
+            }
+        });
+    }
+
+    input.addEventListener('focus', () => {
+        requestAnimationFrame(() => {
+            if(!userScrolled) chatBox.scrollTop = chatBox.scrollHeight;
+        });
+    });
+
+    chatBox.addEventListener('scroll', () => {
+        if(chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight > 10) {
+            userScrolled = true;
+        } else {
+            userScrolled = false;
+        }
+    })
+
+    // 👇 神级交互修复 1：点击空白聊天区域，平滑收起键盘
+    chatBox.addEventListener('click', () => {
+        if (document.activeElement === input) {
+            input.blur();
+        }
+    });
+
+    // 👇 神级交互修复 2：拦截按钮触摸事件，发送消息时强制不收起键盘，拒绝突兀闪退！
+    sendBtn.addEventListener('mousedown', (e) => e.preventDefault());
+    sendBtn.addEventListener('touchstart', (e) => {
+        // 在手机端，直接阻止 touchstart 可以完美防止 input 失去焦点
+        e.preventDefault();
+        // 既然拦截了触摸，就在这里直接触发发送逻辑
+        const text = input.value.trim();
+        if (text && !sendBtn.disabled) {
+            input.value = '';
+            sendUserMessage(text);
+        }
+    });
+
+    window.onPetDataUpdate = function(data){
+        petRealData = data;
+    }
+
+    function getPetDataFromNative(){
+        try {
+            if (typeof JSBridge !== 'undefined' && JSBridge.getPetData) {
+                let jsonStr = JSBridge.getPetData();
+                return JSON.parse(jsonStr);
+            }
+        } catch(e) {}
+        return null;
+    }
+
+    window.clearChatHistory = function() {
+        messageList = [];
+        chatBox.innerHTML = '';
+        const welcome = createMsgDom('assistant', '已切换到新设备，历史记录已清空，请问有什么可以帮您？');
+        chatBox.appendChild(welcome);
+        scrollToBottom(true);
+    }
+
+    function scrollToBottom(smooth = false) {
+        if(!userScrolled){
+            chatBox.scrollTo({
+                top: chatBox.scrollHeight,
+                behavior: smooth ? 'smooth' : 'auto'
+            });
+        }
+    }
+
+    function createMsgDom(role, content) {
+        const div = document.createElement('div');
+        div.className = role === 'user' ? 'msg user-msg' : 'msg ai-msg';
+        div.textContent = content;
+        return div;
+    }
+
+    function formatPetInfo(data){
+        if(!data) return "暂无宠物设备实时数据";
+        let motionText = "未知状态";
+        if(data.motionStatus ===1) motionText="奔跑";
+        else if(data.motionStatus ===2) motionText="站立";
+        else if(data.motionStatus ===3) motionText="跳跃";
+
+        return `【宠物实时设备状态】
+电量：${data.battery ?? 0}%
+环境温度：${data.temp ?? 0}℃
+环境湿度：${data.humidity ?? 0}%
+定位坐标：${data.petPos?.join(',') ?? '无'}
+是否在电子围栏：${data.isInsideFence ? "是" : "否"}
+运动状态：${motionText}
+今日步数：${data.stepCount ?? 0}｜跳跃 ${data.jumpCount ?? 0} 次
+运动时长：${data.moveDuration ?? 0} 分钟｜静止 ${data.restDuration ?? 0} 分钟
+围栏中心：${data.fenceCenter?.join(',') ?? '无'}，半径 ${data.fenceRadius ?? 0} 米`;
+    }
+
+    async function sendUserMessage(text) {
+        if (!text || sendBtn.disabled) return;
+        sendBtn.disabled = true;
+        isTyping = true;
+        userScrolled = false;
+
+        const latestData = getPetDataFromNative();
+        if (latestData) petRealData = latestData;
+        const petInfo = formatPetInfo(petRealData);
+
+        messageList.push({ role: 'user', content: text });
+        const userDom = createMsgDom('user', text);
+        chatBox.appendChild(userDom);
+        // 发送消息后，采用平滑滚动将消息顶上去
+        setTimeout(() => scrollToBottom(true), 50);
+
+        const aiMsgDom = createMsgDom('assistant', '');
+        chatBox.appendChild(aiMsgDom);
+        setTimeout(() => scrollToBottom(true), 50);
+
+        let tempMsg = [{
+            role:"system",
+            content: baseSystemPrompt + "\n当前宠物数据：" + petInfo
+        }];
+        let history = [...messageList];
+        if(history.length >7) history = history.slice(-7);
+        tempMsg = tempMsg.concat(history);
+
+        try {
+            const response = await fetch(API_CONFIG.url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${API_CONFIG.apiKey}`
+                },
+                body: JSON.stringify({
+                    model: API_CONFIG.model,
+                    messages: tempMsg,
+                    stream: true
+                })
+            });
+
+            if (!response.ok) throw new Error(`接口异常${response.status}`);
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder('utf-8');
+            let aiContent = '';
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                const chunk = decoder.decode(value, { stream: true });
+                const lines = chunk.split('\n').filter(line => line.trim());
+                for (const line of lines) {
+                    if (line.startsWith('data: ')) {
+                        const dataStr = line.slice(6);
+                        if (dataStr === '[DONE]') continue;
+                        try {
+                            const data = JSON.parse(dataStr);
+                            const delta = data.choices?.[0]?.delta?.content;
+                            if (delta) {
+                                aiContent += delta;
+                                aiMsgDom.textContent = aiContent;
+                                scrollToBottom(false);
+                            }
+                        } catch (parseErr) { continue; }
+                    }
+                }
+            }
+            messageList.push({ role: 'assistant', content: aiContent });
+        } catch (e) {
+            console.error('AI请求失败：',e);
+            aiMsgDom.textContent = "🥺 请求异常啦，稍后再试试吧";
+            messageList.push({ role: 'assistant', content: "请求异常，请重试" });
+        } finally {
+            isTyping = false;
+            sendBtn.disabled = false;
+        }
+    }
+
+    // 适配电脑端鼠标点击发送
+    sendBtn.addEventListener('click', (e)=>{
+        // 因为 touchstart 已经被拦截处理了，这里防止触发两次
+        if (e.pointerType === 'touch') return;
+        const text = input.value.trim();
+        if (text) {
+            input.value = '';
+            sendUserMessage(text);
+        }
+    });
+
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+            const text = input.value.trim();
+            if (text) {
+                input.value = '';
+                sendUserMessage(text);
+            }
+        }
+    });
+
+    // 👇 绝杀优化：彻底删除了 setTimeout 延迟，网页渲染完毕的一瞬间，气泡直接弹起！
+    window.addEventListener('load', () => {
+        const data = getPetDataFromNative();
+        if (data) petRealData = data;
+        const welcome = createMsgDom('assistant','哈喽～我是智能问答助手！关于宠物的健康、数据分析、日常养护都可以提问哦！');
+        chatBox.appendChild(welcome);
+        scrollToBottom(false);
+        requestAnimationFrame(() => {
+            setTimeout(() => {
+                const overlay = document.getElementById('loading-overlay');
+                if (overlay) overlay.classList.add('loading-hidden');
+            }, 500);
+        });
+    });
+</script>
+</body>
+</html>

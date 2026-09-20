@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pet_location</title>
+  <style>
+    html, body, #mapContainer {
+      width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+<div id="mapContainer"></div>
+
+<script type="text/javascript">
+  window._AMapSecurityConfig = { securityJsCode: "" };
+</script>
+<script src="https://webapi.amap.com/loader.js"></script>
+
+<script type="text/javascript">
+  let isFirstPetUpdate = true;
+  const CoordConverter = {
+    PI: 3.1415926535897932384626, A: 6378245.0, EE: 0.00669342162296594323,
+    transformLat(x, y) {
+      let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+      ret += (20.0 * Math.sin(6.0 * x * this.PI) + 20.0 * Math.sin(2.0 * x * this.PI)) * 2.0 / 3.0;
+      ret += (20.0 * Math.sin(y * this.PI) + 40.0 * Math.sin(y / 3.0 * this.PI)) * 2.0 / 3.0;
+      ret += (160.0 * Math.sin(y * this.PI / 12.0) + 320 * Math.sin(y * this.PI / 30.0)) * 2.0 / 3.0;
+      return ret;
+    },
+    transformLng(x, y) {
+      let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+      ret += (20.0 * Math.sin(6.0 * x * this.PI) + 20.0 * Math.sin(2.0 * x * this.PI)) * 2.0 / 3.0;
+      ret += (20.0 * Math.sin(x * this.PI) + 40.0 * Math.sin(x / 3.0 * this.PI)) * 2.0 / 3.0;
+      ret += (150.0 * Math.sin(x * this.PI / 12.0) + 300.0 * Math.sin(x * this.PI / 30.0)) * 2.0 / 3.0;
+      return ret;
+    },
+    wgs84ToGcj02(lng, lat) {
+      if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271) return [lng, lat];
+      let dLat = this.transformLat(lng - 105.0, lat - 35.0);
+      let dLng = this.transformLng(lng - 105.0, lat - 35.0);
+      let radLat = (lat / 180.0) * this.PI;
+      let magic = Math.sin(radLat);
+      magic = 1 - this.EE * magic * magic;
+      let sqrtMagic = Math.sqrt(magic);
+      dLat = (dLat * 180.0) / (((this.A * (1 - this.EE)) / (magic * sqrtMagic)) * this.PI);
+      dLng = (dLng * 180.0) / ((this.A / sqrtMagic) * Math.cos(radLat) * this.PI);
+      return [lng + dLng, lat + dLat];
+    }
+  };
+
+
+  window.AMapStore = { AMapBox: null, map: null, infoWindow: null };
+  window.userMarker = null;
+  let petMarker = null;
+
+  const rawGPS = [113.591664, 24.814131];
+  window.correctedCoords = CoordConverter.wgs84ToGcj02(rawGPS[0], rawGPS[1]);
+
+  const locations = [{
+    name: "Pet_location",
+    coordinates: window.correctedCoords,
+    details: `当前宠物在此处`
+  }];
+
+  window.updatePetPos = function(lng, lat) {
+    if (!window.AMapStore.map) return;
+    const pos = CoordConverter.wgs84ToGcj02(lng, lat);
+    const eastMeters = 0;
+    const northMeters = 0;
+    pos[0] += (eastMeters * 0.000009);
+    pos[1] += (northMeters * 0.000009);
+    window.correctedCoords = pos;
+    if (petMarker) {
+      petMarker.setPosition(pos);
+    }
+    if (isFirstPetUpdate && window.AMapStore.map) {
+      window.AMapStore.map.setCenter(pos);
+      window.AMapStore.map.setZoom(16);
+      isFirstPetUpdate = false;
+      }
+  };
+
+window.updateUserPos = function(lng, lat, hasCustomIcon, cacheKey) {
+    if (!window.AMapStore || !window.AMapStore.map) return;
+    const pos = CoordConverter.wgs84ToGcj02(lng, lat);
+
+    const finalImgSrc = hasCustomIcon ?
+        `https://localresource/usericon.png?t=${cacheKey}` : "./Marcus.png";
+
+    if (!window.userMarker) {
+        const markerContent = `
+            <div style="position: relative; width: 70px; height: 70px; background-image: url('./usergps-pin.svg'); background-size: contain; background-repeat: no-repeat; background-position: center; display: flex; justify-content: center; align-items: flex-start; padding-top: 4px; box-sizing: border-box;">
+                <div style="width: 40px; height: 40px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 4px rgba(0,0,0,0.2); background: white;">
+                    <img id="user-avatar-img" src="${finalImgSrc}" style="width: 100%; height: 100%; object-fit: cover;">
+                </div>
+            </div>`;
+
+        window.userMarker = new window.AMapStore.AMapBox.Marker({
+            position: pos,
+            content: markerContent,
+            anchor: 'bottom-center',
+            map: window.AMapStore.map,
+            visible: window.isUserVisible
+        });
+    } else {
+        window.userMarker.setPosition(pos);
+        const imgElement = document.getElementById('user-avatar-img');
+        if (imgElement) {
+            if (imgElement.src !== finalImgSrc) {
+                imgElement.src = finalImgSrc;
+            }
+        }
+    }
+};
+
+  async function init() {
+    try {
+      const AMap = await AMapLoader.load({ key: "", version: "2.0" });
+      window.AMapStore.AMapBox = AMap;
+      const initialGcj = CoordConverter.wgs84ToGcj02(113.617542, 24.822306);
+
+      window.AMapStore.map = new AMap.Map("mapContainer", {
+        viewMode: "2D", zoom: 15.4, center: window.correctedCoords
+      });
+
+      const petIcon = new AMap.Icon({
+        size: new AMap.Size(80, 80), image: './pet.svg', imageSize: new AMap.Size(80, 80)
+      });
+
+      petMarker = new AMap.Marker({
+        position: window.correctedCoords, icon: petIcon, anchor: 'bottom-center',
+        offset: new AMap.Pixel(0,0),map: window.AMapStore.map
+      });
+
+      petMarker.on("click", () => {
+        if (window.AMapStore.infoWindow) window.AMapStore.infoWindow.close();
+        window.AMapStore.infoWindow = new AMap.InfoWindow({
+          content: `<div style="padding: 10px; color: #333;">宠物在此处</div>`,
+          offset: new AMap.Pixel(0, -80),
+        });
+        window.AMapStore.infoWindow.open(window.AMapStore.map, petMarker.getPosition());
+      });
+    } catch (e) { console.error("初始化失败", e); }
+  }
+
+  window.destroyMap = function() {
+    if (map) {
+        map.destroy();
+        console.log("Map destroyed");
+    }
+};
+
+  init();
+</script>
+<script src="./map_controls.js"></script>
+</body>
+</html>

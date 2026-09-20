@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <style>
+        html, body, #mapContainer { width: 100%; height: 100%; margin: 0; padding: 0; background-color: #f0f0f0; }
+        .follow-btn:active { background-color: #f0f0f0; transform: scale(0.95); }
+        .follow-btn span { color: #333; font-size: 14px; font-weight: bold; }
+    </style>
+</head>
+<body>
+<div id="mapContainer"></div>
+
+<button class="follow-btn" id="followBtn" onclick="reCenterPet()">
+    <span id="followText">居中</span>
+</button>
+
+<script type="text/javascript"> window._AMapSecurityConfig = { securityJsCode: "" }; </script>
+<script src="https://webapi.amap.com/loader.js"></script>
+<script type="text/javascript">
+    const CoordConverter = {
+        PI: 3.1415926535897932384626, A: 6378245.0, EE: 0.00669342162296594323,
+        transformLat(x, y) {
+            let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+            ret += (20.0 * Math.sin(6.0 * x * this.PI) + 20.0 * Math.sin(2.0 * x * this.PI)) * 2.0 / 3.0;
+            ret += (20.0 * Math.sin(y * this.PI) + 40.0 * Math.sin(y / 3.0 * this.PI)) * 2.0 / 3.0;
+            ret += (160.0 * Math.sin(y * this.PI / 12.0) + 320 * Math.sin(y * this.PI / 30.0)) * 2.0 / 3.0;
+            return ret;
+        },
+        transformLng(x, y) {
+            let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+            ret += (20.0 * Math.sin(6.0 * x * this.PI) + 20.0 * Math.sin(2.0 * x * this.PI)) * 2.0 / 3.0;
+            ret += (20.0 * Math.sin(x * this.PI) + 40.0 * Math.sin(x / 3.0 * this.PI)) * 2.0 / 3.0;
+            ret += (150.0 * Math.sin(x * this.PI / 12.0) + 300.0 * Math.sin(x * this.PI / 30.0)) * 2.0 / 3.0;
+            return ret;
+        },
+        wgs84ToGcj02(lng, lat) {
+            lng = parseFloat(lng); lat = parseFloat(lat);
+            if (this.outOfChina(lng, lat)) return [lng, lat];
+            let dLat = this.transformLat(lng - 105.0, lat - 35.0);
+            let dLng = this.transformLng(lng - 105.0, lat - 35.0);
+            let radLat = (lat / 180.0) * this.PI;
+            let magic = Math.sin(radLat);
+            magic = 1 - this.EE * magic * magic;
+            let sqrtMagic = Math.sqrt(magic);
+            dLat = (dLat * 180.0) / (((this.A * (1 - this.EE)) / (magic * sqrtMagic)) * this.PI);
+            dLng = (dLng * 180.0) / ((this.A / sqrtMagic) * Math.cos(radLat) * this.PI);
+            return [lng + dLng, lat + dLat];
+        },
+        gcj02ToWgs84(lng, lat) {
+            if (this.outOfChina(lng, lat)) return [lng, lat];
+            let d = this.wgs84ToGcj02(lng, lat);
+            return [lng * 2 - d[0], lat * 2 - d[1]];
+        },
+        outOfChina(lng, lat) {
+            return (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271);
+        }
+    };
+
+    let map, circle, fenceMarker, petMarker;
+    let isEditMode = false;
+    let isFirstUpdate = true;
+
+    window.reCenterPet = function() {
+        if (map && petMarker) {
+            map.panTo(petMarker.getPosition());
+        }
+    };
+
+    async function initMap() {
+        const AMap = await AMapLoader.load({ key: "", version: "2.0" });
+
+        const initGcj = CoordConverter.wgs84ToGcj02(113.591664, 24.814131);
+
+        map = new AMap.Map("mapContainer", {
+            zoom: 16,
+            center: initGcj,
+            viewMode: '2D'
+        });
+
+        circle = new AMap.Circle({
+            center: initGcj,
+            radius: 20,
+            strokeColor: "#007DFF", strokeOpacity: 0.8, strokeWeight: 3,
+            fillColor: "#007DFF", fillOpacity: 0.35, zIndex: 10, bubble: true
+        });
+        map.add(circle);
+
+        fenceMarker = new AMap.Marker({
+            position: initGcj,
+            anchor: 'center',
+            content: '<div style="width:16px; height:16px; background:#007DFF; border:2px solid #fff; border-radius:50%; box-shadow:0 0 8px rgba(0,0,0,0.4);"></div>',
+            zIndex: 11, map: map
+        });
+
+        petMarker = new AMap.Marker({
+            position: initGcj,
+            anchor: 'bottom-center',
+            content: '<img src="resource://rawfile/mapicon/pet-collar.png" style="width:40px; height:40px;">',
+            zIndex: 100, map: map
+        });
+
+        map.on('click', (e) => {
+            if (!isEditMode) return;
+            const gcjLng = e.lnglat.getLng();
+            const gcjLat = e.lnglat.getLat();
+            circle.setCenter([gcjLng, gcjLat]);
+            fenceMarker.setPosition([gcjLng, gcjLat]);
+            const wgs = CoordConverter.gcj02ToWgs84(gcjLng, gcjLat);
+            if (window.JSBridge) {
+                window.JSBridge.onMapClick(wgs[0], wgs[1]);
+            }
+        });
+    }
+
+    window.updateFence = function(lng, lat, radius) {
+        if (!circle) return;
+        const gcj = CoordConverter.wgs84ToGcj02(lng, lat);
+        circle.setCenter(gcj);
+        circle.setRadius(parseInt(radius));
+        fenceMarker.setPosition(gcj);
+        if (isEditMode) map.panTo(gcj);
+    };
+
+    window.updatePetPos = function(lng, lat) {
+        if (!petMarker) return;
+        const gcj = CoordConverter.wgs84ToGcj02(lng, lat);
+        petMarker.setPosition(gcj);
+        if (isFirstUpdate && map) {
+            map.setCenter(gcj);
+            isFirstUpdate = false;
+        }
+    };
+
+    window.setRadius = function(radius) {
+        if (circle) circle.setRadius(parseInt(radius));
+    };
+
+    window.setEditMode = function(active) {
+        isEditMode = active;
+    };
+
+    initMap();
+</script>
+</body>
+</html>

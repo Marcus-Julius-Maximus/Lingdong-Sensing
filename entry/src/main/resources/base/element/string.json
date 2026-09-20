@@ -1,0 +1,19 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "name"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "description"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "灵动感知"
+    },
+    {
+      "name": "location_reason",
+      "value": "我们需要您的位置来显示您与宠物的距离"}
+  ]
+}

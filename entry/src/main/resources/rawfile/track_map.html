@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <style>
+        html, body, #mapContainer { width: 100%; height: 100%; margin: 0; padding: 0; }
+        .info-window { background: white; padding: 8px; border-radius: 4px; border: 1px solid #ccc; font-size: 12px; }
+
+        .map-control-btn {
+            position: absolute;
+            right: 15px;
+            top: 50px;
+            background: white;
+            padding: 8px 12px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            z-index: 999;
+            font-size: 14px;
+            color: #333;
+            transition: all 0.2s;
+            border: 1px solid #eee;
+
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            user-select: none;
+            outline: none;
+        }
+        .map-control-btn.active {
+            background: white;
+            color: #333;
+            border-color: #eee;
+        }
+        .btn-icon {
+            margin-right: 5px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+<div id="mapContainer"></div>
+
+<div id="followBtn" class="map-control-btn" onclick="toggleFollow()">
+    <span class="btn-icon">⊙</span>
+    <span id="followText">居中</span>
+</div>
+
+<script type="text/javascript"> window._AMapSecurityConfig = { securityJsCode: "" }; </script>
+<script src=""></script>
+<script type="text/javascript">
+    const CoordConverter = {
+        PI: 3.1415926535897932384626, A: 6378245.0, EE: 0.00669342162296594323,
+        transformLat(x, y) {
+            let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+            ret += (20.0 * Math.sin(6.0 * x * this.PI) + 20.0 * Math.sin(2.0 * x * this.PI)) * 2.0 / 3.0;
+            ret += (20.0 * Math.sin(y * this.PI) + 40.0 * Math.sin(y / 3.0 * this.PI)) * 2.0 / 3.0;
+            ret += (160.0 * Math.sin(y * this.PI / 12.0) + 320 * Math.sin(y * this.PI / 30.0)) * 2.0 / 3.0;
+            return ret;
+        },
+        transformLng(x, y) {
+            let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+            ret += (20.0 * Math.sin(6.0 * x * this.PI) + 20.0 * Math.sin(2.0 * x * this.PI)) * 2.0 / 3.0;
+            ret += (20.0 * Math.sin(x * this.PI) + 40.0 * Math.sin(x / 3.0 * this.PI)) * 2.0 / 3.0;
+            ret += (150.0 * Math.sin(x * this.PI / 12.0) + 300.0 * Math.sin(x * this.PI / 30.0)) * 2.0 / 3.0;
+            return ret;
+        },
+        wgs84ToGcj02(lng, lat) {
+            if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271) return [lng, lat];
+            let dLat = this.transformLat(lng - 105.0, lat - 35.0);
+            let dLng = this.transformLng(lng - 105.0, lat - 35.0);
+            let radLat = (lat / 180.0) * this.PI;
+            let magic = Math.sin(radLat);
+            magic = 1 - this.EE * magic * magic;
+            let sqrtMagic = Math.sqrt(magic);
+            dLat = (dLat * 180.0) / (((this.A * (1 - this.EE)) / (magic * sqrtMagic)) * this.PI);
+            dLng = (dLng * 180.0) / ((this.A / sqrtMagic) * Math.cos(radLat) * this.PI);
+            return [lng + dLng, lat + dLat];
+        }
+    };
+
+    let map, polyline, petMarker;
+    let pathHistory = [];
+    let markersArray = [];
+    let isFollowMode = false;
+    function initMap() {
+        map = new AMap.Map("mapContainer", { zoom: 16, center: [113.591664, 24.814131] });
+
+        map.on('dragstart', () => {
+            if (isFollowMode) {
+                window.toggleFollow();
+            }
+        });
+    }
+
+    window.toggleFollow = function() {
+        isFollowMode = !isFollowMode;
+        const btn = document.getElementById('followBtn');
+        const text = document.getElementById('followText');
+        if (isFollowMode) {
+            btn.classList.add('active');
+            text.innerText = "居中";
+            if (petMarker) {
+                map.setCenter(petMarker.getPosition());
+            }
+        } else {
+            btn.classList.remove('active');
+            text.innerText = "自由视角";
+        }
+    };
+
+    window.updatePetLocation = function(lng, lat) {
+        if (!map) return;
+        const gcjPos = CoordConverter.wgs84ToGcj02(lng, lat);
+        if (!petMarker) {
+            const petIcon = new AMap.Icon({
+                size: new AMap.Size(40, 40),
+                image: "resource://rawfile/mapicon/pet-collar.png",
+                imageSize: new AMap.Size(40, 40)
+            });
+            petMarker = new AMap.Marker({
+                position: gcjPos,
+                icon: petIcon,
+                offset: new AMap.Pixel(-20, -20),
+                map: map,
+                zIndex: 200
+            });
+            map.setCenter(gcjPos);
+        } else {
+            petMarker.setPosition(gcjPos);
+        }
+
+        if (isFollowMode) {
+            map.setCenter(gcjPos);
+        }
+    };
+
+    window.drawAdvancedTrack = function(jsonStr) {
+        const data = JSON.parse(jsonStr);
+        if (polyline) map.remove(polyline);
+        if (petMarker) map.remove(petMarker);
+
+        if (markersArray.length > 0) {
+            map.remove(markersArray);
+            markersArray = [];
+        }
+
+        pathHistory = data.map(item => {
+            const gcj = CoordConverter.wgs84ToGcj02(item.lng, item.lat);
+            return { lnglat: gcj, time: item.time, battery: item.battery };
+        });
+
+        const pathPositions = pathHistory.map(h => h.lnglat);
+
+        polyline = new AMap.Polyline({
+            path: pathPositions,
+            strokeColor: "#3366FF",
+            strokeWeight: 6,
+            showDir: true
+        });
+        map.add(polyline);
+
+        petMarker = new AMap.Marker({
+            position: pathPositions[0],
+            icon: new AMap.Icon({
+                size: new AMap.Size(40, 40),
+                image: "resource://rawfile/mapicon/pet-collar.png",
+                imageSize: new AMap.Size(40, 40)
+            }),
+            offset: new AMap.Pixel(-20, -20),
+            map: map,
+            zIndex: 200
+        });
+
+        pathHistory.forEach(point => {
+            let circle = new AMap.CircleMarker({
+                center: point.lnglat,
+                radius: 5,
+                fillColor: 'white',
+                strokeColor: '#3366FF',
+                strokeWeight: 2,
+                map: map
+            });
+            circle.on('click', () => {
+                new AMap.InfoWindow({
+                    content: `<div class="info-window">时间: ${point.time}<br>电量: ${point.battery}</div>`,
+                    offset: new AMap.Pixel(0, -10)
+                }).open(map, point.lnglat);
+            });
+            markersArray.push(circle);
+        });
+
+        if (isFollowMode) window.toggleFollow();
+        map.setFitView();
+    };
+
+    window.startPlayback = function() {
+        if (!petMarker || pathHistory.length === 0) return;
+        const speedPath = pathHistory.map(h => new AMap.LngLat(h.lnglat[0], h.lnglat[1]));
+        petMarker.moveAlong(speedPath, { duration: 2000, autoRotation: true });
+    };
+
+    initMap();
+</script>
+</body>
+</html>
