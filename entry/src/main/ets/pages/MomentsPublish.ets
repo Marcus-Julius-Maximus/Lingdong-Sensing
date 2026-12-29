@@ -62,14 +62,20 @@ struct MomentsPublish {
 
   async uriToBase64(uri: string): Promise<string> {
     try {
-      let file = fs.openSync(uri, fs.OpenMode.READ_ONLY);
-      let stat = fs.statSync(file.fd);
-      let buffer = new ArrayBuffer(stat.size);
-      fs.readSync(file.fd, buffer);
-      fs.closeSync(file);
+      const file: fs.File = await fs.open(uri, fs.OpenMode.READ_ONLY);
+      let buffer: ArrayBuffer;
+      try {
+        const stat: fs.Stat = await fs.stat(file.fd);
+        buffer = new ArrayBuffer(stat.size);
+        if (await fs.read(file.fd, buffer) !== stat.size) {
+          return '';
+        }
+      } finally {
+        await fs.close(file);
+      }
 
-      let base64Helper = new util.Base64Helper();
-      let base64Str = base64Helper.encodeToStringSync(new Uint8Array(buffer));
+      const base64Helper: util.Base64Helper = new util.Base64Helper();
+      const base64Str: string = await base64Helper.encodeToString(new Uint8Array(buffer));
       return 'data:image/jpeg;base64,' + base64Str;
     } catch (e) {
       return '';
@@ -82,12 +88,14 @@ struct MomentsPublish {
       return;
     }
 
+    const content: string = this.content;
+    const imageUris: string[] = this.imageUris.slice();
     this.isPublishing = true;
     let pref = await preferences.getPreferences(getContext(this), 'user_store');
     let token = await pref.get('token', '') as string;
 
     let base64Images: string[] = [];
-    for (let uri of this.imageUris) {
+    for (const uri of imageUris) {
       let b64 = await this.uriToBase64(uri);
       if (b64) base64Images.push(b64);
     }
@@ -100,7 +108,7 @@ struct MomentsPublish {
         extraData: {
           "token": token,
           "action": "publish",
-          "content": this.content,
+          "content": content,
           "images": base64Images
         },
         expectDataType: http.HttpDataType.OBJECT
