@@ -31,9 +31,6 @@ export class GlobalDataManager {
   private lastSyncTimestamp: number = 0;
   private context: common.UIAbilityContext | null = null;
 
-  // 👇 新增：时钟启动标记
-  private isClockStarted: boolean = false;
-
   public constructor() {
     this.initDefaultData();
   }
@@ -309,25 +306,8 @@ export class GlobalDataManager {
     AppStorage.setOrCreate('isInsideFence', isInside);
   }
 
-  // 👇 修复核心：完全重构 Init 方法，植入独立全局时钟
   public init(context: common.UIAbilityContext) {
     this.context = context;
-    if (!this.isClockStarted) {
-      this.isClockStarted = true;
-      this.updateGlobalClock(); // 立即执行一次
-
-      setInterval(() => {
-        this.updateGlobalClock();
-      }, 1000);
-    }
-  }
-
-  private updateGlobalClock() {
-    let date = new Date();
-    let h = date.getHours().toString().padStart(2, '0');
-    let m = date.getMinutes().toString().padStart(2, '0');
-    let s = date.getSeconds().toString().padStart(2, '0');
-    AppStorage.setOrCreate('globalTimeStr', `${h}:${m}:${s}`);
   }
 
   private async saveToDisk(radius?: number, center?: number[]) {
